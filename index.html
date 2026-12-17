@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2005–2025 서울, 사람은 떠나고 집값은 오르다</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- 지도: 전체 화면 -->
+  <div id="map"></div>
+  <p class="map-error" id="mapError" hidden>지도 경계 데이터를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</p>
+
+  <!-- 왼쪽: 배경 없이 지도 위에 얹는 정보 -->
+  <aside class="panel">
+    <header class="masthead">
+      <p class="period"><span>2005</span><i></i><span>2025</span></p>
+      <h1>서울, 사람은 떠나고<br>집값은 오르다</h1>
+      <p class="subtitle">20년, 25개 구의 인구 변화와 아파트 평당가</p>
+    </header>
+
+    <section class="x-chart">
+      <canvas id="trendChart" width="290" height="200"></canvas>
+      <p class="chart-note">두 선은 각자의 최소~최대 범위에 맞춘 모양입니다. 점선은 지수로 보간한 추정 구간입니다.</p>
+    </section>
+
+    <section class="readout">
+      <div class="read read-pop">
+        <span class="r-label">한국인 인구 · 2005년 대비</span>
+        <strong id="popChange">-</strong>
+        <span class="r-sub" id="popSub"></span>
+      </div>
+      <div class="read read-price">
+        <span class="r-label">아파트 평당가</span>
+        <strong id="priceNow">-</strong>
+        <span class="r-sub" id="priceSub"></span>
+      </div>
+    </section>
+
+    <section class="view-options">
+      <div class="toggle-group" id="modeToggle">
+        <button class="toggle-btn" data-mode="dots">인구 변화</button>
+        <button class="toggle-btn" data-mode="choropleth">집값</button>
+        <button class="toggle-btn active" data-mode="both">함께</button>
+      </div>
+      <div class="legend" id="legend">
+        <div class="legend-row" id="dotLegend">
+          <span class="swatch gain"></span><span>증가 <span id="unitA">2,000</span>명</span>
+          <span class="swatch loss"></span><span>감소 <span id="unitB">2,000</span>명</span>
+        </div>
+        <div class="legend-row" id="colorLegend">
+          <span class="ramp"></span><span class="ramp-text">평당가 500만 → 10,000만원</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- 오른쪽 위: 현재 연도 -->
+  <div class="year-corner">
+    <span class="year-now" id="mapYear">2005</span>
+    <span class="data-badge" id="dataBadge"></span>
+  </div>
+
+  <!-- 이야기 카드: 그 해의 막과 기사 -->
+  <aside class="story-card" id="storyCard">
+    <div class="story-top">
+      <p class="story-act" id="storyAct"></p>
+      <div class="story-nav">
+        <button id="prevStory" title="이전 이야기가 있는 해로">이전</button>
+        <button id="nextStory" title="다음 이야기가 있는 해로">다음</button>
+      </div>
+    </div>
+    <h2 class="story-headline" id="storyHeadline"></h2>
+    <p class="story-data" id="storyData"></p>
+    <div class="story-items" id="storyItems"></div>
+  </aside>
+
+  <!-- 아래: 타임라인 (지도 위에 겹침) -->
+  <div class="timebar" id="timebar">
+    <button id="playBtn" class="play-btn">이야기 따라가기</button>
+    <div class="slider-wrap">
+      <div class="acts" id="actsBar"></div>
+      <input type="range" id="yearSlider" min="0" max="20" value="0" step="1" aria-label="연도" />
+      <div class="slider-ticks" id="sliderTicks"></div>
+    </div>
+  </div>
+
+  <!-- 오른쪽 아래: 확대/축소, 출처 -->
+  <div class="corner-br">
+    <button id="infoBtn" class="pill-btn">출처 · 제작</button>
+    <div class="zoom">
+      <button id="zoomIn" aria-label="확대">+</button>
+      <button id="zoomOut" aria-label="축소">−</button>
+    </div>
+  </div>
+
+  <!-- 구 상세 -->
+  <div class="detail-panel" id="detailPanel">
+    <button class="close-btn" id="closeDetail">닫기</button>
+    <div class="detail-content">
+      <h2 class="detail-title" id="detailTitle">강남구</h2>
+      <p class="detail-period" id="detailPeriod"></p>
+      <p class="detail-story" id="detailStory"></p>
+
+      <div class="mini-charts">
+        <div class="mini-chart">
+          <span class="chart-title teal">한국인 인구 변화 (2005년 대비)</span>
+          <canvas id="popChart" width="280" height="120"></canvas>
+        </div>
+        <div class="mini-chart">
+          <span class="chart-title orange">평당가 (속 찬 점 실거래 · 점선 추정)</span>
+          <canvas id="priceChart" width="280" height="120"></canvas>
+        </div>
+      </div>
+
+      <div class="detail-stats">
+        <div class="detail-stat"><span class="label">한국인 인구 · 2005년 대비</span><span class="value teal" id="detailPopChange">-</span></div>
+        <div class="detail-stat"><span class="label">한국인 인구 · 전년 대비</span><span class="value teal" id="detailPopYoY">-</span></div>
+        <div class="detail-stat"><span class="label">평당가</span><span class="value orange" id="detailPrice">-</span></div>
+        <div class="detail-stat"><span class="label">집값 · 2010→2025 실거래</span><span class="value orange" id="detailPriceChange">-</span></div>
+      </div>
+
+      <div class="detail-stories" id="detailStories"></div>
+      <a id="newsLink" href="#" target="_blank" rel="noopener" class="news-link">
+        <span id="newsLabel">관련 뉴스</span><span>→</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- 출처 · 제작 -->
+  <div class="modal" id="infoModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
+      <h2 id="infoTitle">출처 · 제작</h2>
+
+      <h3>인구</h3>
+      <p>서울 열린데이터광장, 서울시 등록인구 통계 중 <b>한국인(내국인)</b>만 집계했습니다. 25개 구, 2005~2025년 매년 실측값이며 등록외국인(2005년 약 13만 명 → 2025년 약 28만 명)은 뺐습니다. 지도의 점은 2005년 대비 증감만 나타냅니다.</p>
+
+      <h3>집값</h3>
+      <p>국토교통부 아파트 매매 실거래가(계약 해제 건 제외). 평당가는 전용면적 ㎡당 거래가 중앙값 × 3.3058입니다. 실거래 원자료가 있는 2010·2015·2020·2025년만 실측이고, 나머지 연도는 한국부동산원 아파트 매매가격지수(서울 열린데이터광장)의 움직임으로 보간한 추정치입니다. 지수는 2021년부터 기준이 개편(2021.6=100)되어 2020→2021, 2024→2025 구간은 실거래 앵커 사이를 균등 보정했습니다.</p>
+
+      <h3>이야기(기사)</h3>
+      <p>집값·전세·주거비 때문에 서울을 떠나거나 밀려나는 현상을 다룬 기사를 골랐습니다. 카드의 요약은 기사 내용을 줄여 쓴 것이고, 원문은 링크로 연결됩니다. 제목·소제목만 확인한 기사는 요약이 짧습니다.</p>
+
+      <h3>읽을 때 주의</h3>
+      <p>지도의 인구 감소가 모두 집값 때문이라는 증거는 아닙니다. 고령화, 가구 규모 축소, 재건축 이주, 일자리 같은 요인도 함께 작용합니다. 기사는 그 시기의 현상을 보여주는 사례로 골랐습니다.</p>
+
+      <h3>지도</h3>
+      <p>행정구역 경계: southkorea/seoul-maps (CC BY).</p>
+
+      <h3>제작</h3>
+      <p id="creditLine"></p>
+
+      <button class="modal-close" id="closeInfo">닫기</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="./data/population.js"></script>
+  <script src="./data/price.js"></script>
+  <script src="./data/meta.js"></script>
+  <script src="./data/stories.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
